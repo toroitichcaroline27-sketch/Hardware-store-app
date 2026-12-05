@@ -3,70 +3,84 @@ import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
-// ---------------------------------------------------------------------------
-// Sample data. Safe to run again and again: every record is "upserted"
-// (updated if it already exists, created if it does not). Nothing is deleted.
-// ---------------------------------------------------------------------------
+// Safe to run again and again: every record is upserted. Nothing is deleted.
+// Prices are in whole Kenya shillings and are SAMPLE prices.
 
-const genres = [
-  { name: 'Wildlife & Safari', slug: 'wildlife-safari' },
-  { name: 'Forestry & Ecosystems', slug: 'forestry-ecosystems' },
-  { name: 'Savanna Conservation', slug: 'savanna-conservation' },
-  { name: 'Technology', slug: 'technology' },
+const categories = [
+  { name: 'Building Materials', slug: 'building-materials' },
+  { name: 'Brushes & Files', slug: 'brushes-files' },
+  { name: 'Garden & Farm Tools', slug: 'garden-farm-tools' },
+  { name: 'Hand Tools', slug: 'hand-tools' },
+  { name: 'Equipment', slug: 'equipment' },
 ];
 
-// Dev-only passwords for testing in Postman. Override via .env if you like.
 const users = [
-  { name: 'Head Librarian', email: 'librarian@ndovulibrary.com', role: Role.LIBRARIAN, password: process.env.SEED_LIBRARIAN_PASSWORD ?? 'Librarian123!' },
-  { name: 'Library Patron', email: 'patron@ndovulibrary.com', role: Role.PATRON, password: process.env.SEED_PATRON_PASSWORD ?? 'Patron123!' },
+  {
+    name: 'Shop Admin',
+    email: 'admin@hardwarestore.com',
+    role: Role.ADMIN,
+    password: process.env.SEED_ADMIN_PASSWORD ?? 'Admin123!',
+  },
+  {
+    name: 'Test Customer',
+    email: 'customer@hardwarestore.com',
+    role: Role.CUSTOMER,
+    password: process.env.SEED_CUSTOMER_PASSWORD ?? 'Customer123!',
+  },
 ];
 
-// Bookable spaces for the Week 5 booking feature. Matched by unique name.
-const spaces = [
-  { name: 'Study Room A', capacity: 6, description: 'Quiet group study room' },
-  { name: 'Computer Lab', capacity: 20, description: 'Shared computers' },
-  { name: 'Reading Hall', capacity: 40, description: 'Open reading area' },
+// `category` is the category slug. The seed turns it into a categoryId.
+const products = [
+  // Building Materials
+  { name: 'Cement', sku: 'BLD-001', price: 800, stock: 120, unit: '50kg bag', category: 'building-materials' },
+  { name: 'Lime', sku: 'BLD-002', price: 700, stock: 60, unit: 'bag', category: 'building-materials' },
+  { name: 'Red Oxide', sku: 'BLD-003', price: 250, stock: 4, unit: 'kg', category: 'building-materials' },
+  { name: 'Water Proof', sku: 'BLD-004', price: 1200, stock: 25, unit: 'tin', category: 'building-materials' },
+  { name: 'Binding Wire', sku: 'BLD-005', price: 200, stock: 80, unit: 'kg', category: 'building-materials' },
+
+  // Brushes & Files
+  { name: 'Hard Brush', sku: 'BRS-001', price: 150, stock: 40, unit: 'piece', category: 'brushes-files' },
+  { name: 'Soft Brush', sku: 'BRS-002', price: 120, stock: 45, unit: 'piece', category: 'brushes-files' },
+  { name: 'Black File', sku: 'BRS-003', price: 350, stock: 30, unit: 'piece', category: 'brushes-files' },
+  { name: 'Grey File', sku: 'BRS-004', price: 300, stock: 30, unit: 'piece', category: 'brushes-files' },
+
+  // Garden & Farm Tools
+  { name: 'Slasher', sku: 'GRD-001', price: 450, stock: 35, unit: 'piece', category: 'garden-farm-tools' },
+  { name: 'Panga', sku: 'GRD-002', price: 400, stock: 50, unit: 'piece', category: 'garden-farm-tools' },
+  { name: 'Jembe 3LB', sku: 'GRD-003', price: 650, stock: 28, unit: 'piece', category: 'garden-farm-tools' },
+  { name: 'Jembe 2.5LB', sku: 'GRD-004', price: 600, stock: 3, unit: 'piece', category: 'garden-farm-tools' },
+  { name: 'Garden Rake', sku: 'GRD-005', price: 550, stock: 20, unit: 'piece', category: 'garden-farm-tools' },
+  { name: 'Fork Jembe', sku: 'GRD-006', price: 700, stock: 18, unit: 'piece', category: 'garden-farm-tools' },
+  { name: 'Spade', sku: 'GRD-007', price: 750, stock: 22, unit: 'piece', category: 'garden-farm-tools' },
+  { name: 'Watering Can', sku: 'GRD-008', price: 500, stock: 15, unit: 'piece', category: 'garden-farm-tools' },
+
+  // Hand Tools
+  { name: 'Mason Hammer', sku: 'HND-001', price: 600, stock: 25, unit: 'piece', category: 'hand-tools' },
+  { name: 'Tape Measure 7.5M', sku: 'HND-002', price: 350, stock: 40, unit: 'piece', category: 'hand-tools' },
+  { name: 'Hammer', sku: 'HND-003', price: 450, stock: 33, unit: 'piece', category: 'hand-tools' },
+  { name: 'Hand Saw', sku: 'HND-004', price: 700, stock: 16, unit: 'piece', category: 'hand-tools' },
+  { name: 'Hack Saw Blade', sku: 'HND-005', price: 120, stock: 6, unit: 'piece', category: 'hand-tools' },
+
+  // Equipment
+  { name: 'Wheelbarrow', sku: 'EQP-001', price: 6500, stock: 8, unit: 'piece', category: 'equipment' },
 ];
 
-// `genre` is the genre's slug. The seed turns it into a genreId below.
-// Books in the first three genres are fictional sample titles (their ISBNs are
-// samples). The Technology books are real titles with their real authors.
-const books = [
-  // Wildlife & Safari
-  { title: 'The Maasai Mara Safari Guide', author: 'Conservation Kenya', isbn: '978-0201616221', genre: 'wildlife-safari' },
-  { title: 'Tracking the Big Five', author: 'Juma Kariuki', isbn: '978-0201616222', genre: 'wildlife-safari' },
-  { title: 'Mara River Migration', author: 'Sarah Lenana', isbn: '978-0201616223', genre: 'wildlife-safari' },
-  { title: 'Savanna Predators and Prey', author: 'Dr. Caroline Omondi', isbn: '978-0201616225', genre: 'wildlife-safari' },
-
-  // Forestry & Ecosystems
-  { title: 'Secrets of the Forest and Savanna', author: 'David Kimani', isbn: '978-9966000035', genre: 'forestry-ecosystems' },
-  { title: 'Canopy Dynamics in African Woodlands', author: 'Amina Hassan', isbn: '978-9966000036', genre: 'forestry-ecosystems' },
-  { title: 'Rainforest Regeneration', author: 'Prof. Joseph Kariuki', isbn: '978-9966000037', genre: 'forestry-ecosystems' },
-  { title: 'Root Systems and Soil Health', author: 'Esther Chebet', isbn: '978-9966000038', genre: 'forestry-ecosystems' },
-
-  // Savanna Conservation
-  { title: 'The Ndovu Chronicles: Guardians of the Savanna', author: 'Amani Jerono', isbn: '978-9966000828', genre: 'savanna-conservation' },
-  { title: 'Elephant Corridors of East Africa', author: 'Abigael Yunge', isbn: '978-9966000829', genre: 'savanna-conservation' },
-  { title: 'Acacia Trees and Grassland Balance', author: 'Sharon Kura', isbn: '978-9966000830', genre: 'savanna-conservation' },
-  { title: 'Drought Resilience in Arid Lands', author: 'Paul Fundi', isbn: '978-9966000831', genre: 'savanna-conservation' },
-
-  // Technology (real books, real authors)
-  { title: 'The Pragmatic Programmer', author: 'Andrew Hunt and David Thomas', isbn: '978-0201616224', genre: 'technology' },
-  { title: 'Clean Code: A Handbook of Agile Software Craftsmanship', author: 'Robert C. Martin', isbn: '978-0132350884', genre: 'technology' },
-  { title: 'Designing Data-Intensive Applications', author: 'Martin Kleppmann', isbn: '978-1449373320', genre: 'technology' },
-  { title: 'JavaScript: The Good Parts', author: 'Douglas Crockford', isbn: '978-0596517748', genre: 'technology' },
+// Equipment that customers can hire by the day.
+const hireUnits = [
+  { name: 'Wheelbarrow A', dailyRate: 200, description: 'Heavy-duty builder wheelbarrow' },
+  { name: 'Wheelbarrow B', dailyRate: 200, description: 'Heavy-duty builder wheelbarrow' },
 ];
 
 async function main() {
-  // 1. Genres first: every book needs a genre that already exists.
-  const genreIdBySlug = new Map<string, number>();
-  for (const g of genres) {
-    const row = await prisma.genre.upsert({
-      where: { slug: g.slug },   // how to find an existing row
-      update: { name: g.name },  // what to change if it exists
-      create: g,                 // what to insert if it does not
+  // 1. Categories first: every product needs a category that already exists.
+  const categoryIdBySlug = new Map<string, number>();
+  for (const c of categories) {
+    const row = await prisma.category.upsert({
+      where: { slug: c.slug },
+      update: { name: c.name },
+      create: c,
     });
-    genreIdBySlug.set(g.slug, row.id);
+    categoryIdBySlug.set(c.slug, row.id);
   }
 
   // 2. Users.
@@ -79,37 +93,44 @@ async function main() {
     });
   }
 
-  // 3. Books. Matched by ISBN, which is unique.
-  for (const b of books) {
-    const genreId = genreIdBySlug.get(b.genre);
-    if (genreId === undefined) {
-      throw new Error(`Unknown genre slug "${b.genre}" for book "${b.title}"`);
+  // 3. Products, matched by unique SKU.
+  for (const p of products) {
+    const categoryId = categoryIdBySlug.get(p.category);
+    if (categoryId === undefined) {
+      throw new Error(`Unknown category slug "${p.category}" for "${p.name}"`);
     }
-    await prisma.book.upsert({
-      where: { isbn: b.isbn },
-      update: { title: b.title, author: b.author, genreId },
-      create: { title: b.title, author: b.author, isbn: b.isbn, genreId },
+    await prisma.product.upsert({
+      where: { sku: p.sku },
+      update: { name: p.name, price: p.price, stock: p.stock, unit: p.unit, categoryId },
+      create: {
+        name: p.name,
+        sku: p.sku,
+        price: p.price,
+        stock: p.stock,
+        unit: p.unit,
+        categoryId,
+      },
     });
   }
 
-  // 4. Spaces. Matched by unique name, so running the seed twice adds no duplicates.
-  for (const s of spaces) {
-    await prisma.space.upsert({
-      where: { name: s.name },
-      update: { capacity: s.capacity, description: s.description },
-      create: s,
+  // 4. Hire units, matched by unique name.
+  for (const h of hireUnits) {
+    await prisma.hireUnit.upsert({
+      where: { name: h.name },
+      update: { dailyRate: h.dailyRate, description: h.description },
+      create: h,
     });
   }
 
-  // 5. Report the TOTALS in the database. Running the seed twice must print the same numbers.
-  const [genreCount, userCount, bookCount, spaceCount] = await Promise.all([
-    prisma.genre.count(),
+  // 5. Report totals. Running the seed twice must print the same numbers.
+  const [catCount, userCount, productCount, hireCount] = await Promise.all([
+    prisma.category.count(),
     prisma.user.count(),
-    prisma.book.count(),
-    prisma.space.count(),
+    prisma.product.count(),
+    prisma.hireUnit.count(),
   ]);
   console.log(
-    `Seed complete: ${genreCount} genres, ${bookCount} books, ${userCount} users, ${spaceCount} spaces.`,
+    `Seed complete: ${catCount} categories, ${productCount} products, ${userCount} users, ${hireCount} hire units.`,
   );
 }
 
