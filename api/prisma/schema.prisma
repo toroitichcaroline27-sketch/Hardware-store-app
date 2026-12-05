@@ -8,18 +8,18 @@ datasource db {
 }
 
 enum Role {
-  PATRON
-  LIBRARIAN
+  CUSTOMER
+  ADMIN
 }
 
-enum BorrowStatus {
+enum OrderStatus {
   PENDING
-  APPROVED
-  REJECTED
-  RETURNED
+  CONFIRMED
+  COLLECTED
+  CANCELLED
 }
 
-enum BookingStatus {
+enum HireStatus {
   CONFIRMED
   CANCELLED
 }
@@ -29,71 +29,83 @@ model User {
   email     String   @unique
   name      String
   password  String
-  role      Role     @default(PATRON)
+  role      Role     @default(CUSTOMER)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  borrowRequests BorrowRequest[]
-  bookings       Booking[]
+  orders Order[]
+  hires  Hire[]
 }
 
-model Genre {
-  id    Int    @id @default(autoincrement())
-  name  String @unique
-  slug  String @unique
-  books Book[]
+model Category {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  slug     String    @unique
+  products Product[]
 }
 
-model Book {
+model Product {
   id          Int      @id @default(autoincrement())
-  title       String
-  author      String
-  isbn        String   @unique
-  totalCopies Int      @default(1)
-  genreId     Int
-  genre       Genre    @relation(fields: [genreId], references: [id])
+  name        String
+  sku         String   @unique
+  description String?
+  price       Int
+  stock       Int      @default(0)
+  unit        String   @default("piece")
+  categoryId  Int
+  category    Category @relation(fields: [categoryId], references: [id])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  borrowRequests BorrowRequest[]
+  orderItems OrderItem[]
 }
 
-model BorrowRequest {
-  id          Int          @id @default(autoincrement())
+model Order {
+  id          Int         @id @default(autoincrement())
   userId      Int
-  bookId      Int
-  status      BorrowStatus @default(PENDING)
-  requestedAt DateTime     @default(now())
-  dueDate     DateTime?
-  returnedAt  DateTime?
-  fineAmount  Int          @default(0)
+  status      OrderStatus @default(PENDING)
+  totalAmount Int         @default(0)
+  createdAt   DateTime    @default(now())
 
-  user User @relation(fields: [userId], references: [id])
-  book Book @relation(fields: [bookId], references: [id])
+  user  User        @relation(fields: [userId], references: [id])
+  items OrderItem[]
 
   @@index([userId])
   @@index([status])
 }
 
-model Space {
-  id          Int       @id @default(autoincrement())
-  name        String    @unique
-  capacity    Int
-  description String?
-  bookings    Booking[]
+model OrderItem {
+  id        Int @id @default(autoincrement())
+  orderId   Int
+  productId Int
+  quantity  Int
+  unitPrice Int
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
 }
 
-model Booking {
-  id        Int           @id @default(autoincrement())
-  userId    Int
-  spaceId   Int
-  startTime DateTime
-  endTime   DateTime
-  status    BookingStatus @default(CONFIRMED)
-  createdAt DateTime      @default(now())
+model HireUnit {
+  id          Int     @id @default(autoincrement())
+  name        String  @unique
+  dailyRate   Int
+  description String?
 
-  user  User  @relation(fields: [userId], references: [id])
-  space Space @relation(fields: [spaceId], references: [id])
+  hires Hire[]
+}
 
-  @@index([spaceId, startTime, endTime])
+model Hire {
+  id         Int        @id @default(autoincrement())
+  userId     Int
+  hireUnitId Int
+  startTime  DateTime
+  endTime    DateTime
+  totalCost  Int        @default(0)
+  status     HireStatus @default(CONFIRMED)
+  createdAt  DateTime   @default(now())
+
+  user     User     @relation(fields: [userId], references: [id])
+  hireUnit HireUnit @relation(fields: [hireUnitId], references: [id])
+
+  @@index([hireUnitId, startTime, endTime])
 }
