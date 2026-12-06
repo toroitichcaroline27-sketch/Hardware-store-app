@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useReducer } from 'react'
 
-const STORAGE_KEY = 'ndovu.readingList'
+const STORAGE_KEY = 'hardware.shoppingList'
 
 const ReadingListContext = createContext(null)
 
