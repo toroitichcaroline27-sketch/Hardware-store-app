@@ -1,114 +1,102 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Test } from '@nestjs/testing';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ProductsService } from './products.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateProductDto } from './dto/create-product.dto';
-import { UpdateProductDto } from './dto/update-product.dto';
 
-@Injectable()
-export class ProductsService {
-  constructor(private prisma: PrismaService) {}
+const mockPrisma = {
+  product: {
+    findMany: jest.fn(),
+    count: jest.fn(),
+    findUnique: jest.fn(),
+    create: jest.fn(),
+  },
+  category: { findUnique: jest.fn() },
+  orderItem: { count: jest.fn() },
+};
 
-  async findAll(query: {
-    search?: string;
-    category?: string;
-    page?: number;
-    limit?: number;
-  }) {
-    const page = Math.max(1, query.page || 1);
-    const limit = Math.min(50, Math.max(1, query.limit || 12));
+describe('ProductsService', () => {
+  let service: ProductsService;
 
-    const where: Prisma.ProductWhereInput = {};
-    if (query.search) {
-      where.OR = [
-        { name: { contains: query.search, mode: 'insensitive' } },
-        { sku: { contains: query.search, mode: 'insensitive' } },
-      ];
-    }
-    if (query.category) {
-      where.category = { slug: query.category };
-    }
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        ProductsService,
+        { provide: PrismaService, useValue: mockPrisma },
+      ],
+    }).compile();
+    service = moduleRef.get(ProductsService);
+  });
 
-    const [data, total] = await Promise.all([
-      this.prisma.product.findMany({
-        where,
-        include: { category: true },
-        orderBy: { name: 'asc' },
-        skip: (page - 1) * limit,
-        take: limit,
+  it('caps the page size at 50 and calculates total pages', async () => {
+    mockPrisma.product.findMany.mockResolvedValue([]);
+    mockPrisma.product.count.mockResolvedValue(120);
+
+    const result = await service.findAll({ limit: 500 });
+
+    expect(result.meta.limit).toBe(50);
+    expect(result.meta.totalPages).toBe(3);
+  });
+
+  it('searches by name or SKU, ignoring letter case', async () => {
+    mockPrisma.product.findMany.mockResolvedValue([]);
+    mockPrisma.product.count.mockResolvedValue(0);
+
+    await service.findAll({ search: 'jembe' });
+
+    const args = mockPrisma.product.findMany.mock.calls[0][0];
+    expect(args.where.OR).toHaveLength(2);
+    expect(args.where.OR[0].name.mode).toBe('insensitive');
+  });
+
+  it('low-stock report returns the lowest stock first', async () => {
+    mockPrisma.product.findMany.mockResolvedValue([]);
+
+    await service.findLowStock(5);
+
+    expect(mockPrisma.product.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { stock: { lte: 5 } },
+        orderBy: { stock: 'asc' },
       }),
-      this.prisma.product.count({ where }),
-    ]);
+    );
+  });
 
-    return {
-      data,
-      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
-    };
-  }
+  it('throws NotFoundException for an unknown product', async () => {
+    mockPrisma.product.findUnique.mockResolvedValue(null);
+    await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
+  });
 
-  // Admin report: products at or below the stock threshold, lowest first.
-  findLowStock(threshold = 10) {
-    return this.prisma.product.findMany({
-      where: { stock: { lte: threshold } },
-      include: { category: true },
-      orderBy: { stock: 'asc' },
-    });
-  }
+  it('refuses to create a product in a missing category', async () => {
+    mockPrisma.category.findUnique.mockResolvedValue(null);
+    await expect(
+      service.create({
+        name: 'Test',
+        sku: 'T-1',
+        price: 100,
+        stock: 1,
+        categoryId: 999,
+      }),
+    ).rejects.toThrow(NotFoundException);
+  });
 
-  async findOne(id: number) {
-    const product = await this.prisma.product.findUnique({
-      where: { id },
-      include: { category: true },
-    });
-    if (!product) throw new NotFoundException('Product not found');
-    return product;
-  }
+  it('reports a duplicate SKU as a conflict', async () => {
+    mockPrisma.category.findUnique.mockResolvedValue({ id: 1 });
+    mockPrisma.product.create.mockRejectedValue({ code: 'P2002' });
+    await expect(
+      service.create({
+        name: 'Cement',
+        sku: 'BLD-001',
+        price: 800,
+        stock: 1,
+        categoryId: 1,
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
 
-  async create(dto: CreateProductDto) {
-    const category = await this.prisma.category.findUnique({
-      where: { id: dto.categoryId },
-    });
-    if (!category) throw new NotFoundException('Category not found');
-    try {
-      return await this.prisma.product.create({
-        data: dto,
-        include: { category: true },
-      });
-    } catch (e: any) {
-      if (e?.code === 'P2002') {
-        throw new ConflictException('A product with that SKU already exists');
-      }
-      throw e;
-    }
-  }
-
-  async update(id: number, dto: UpdateProductDto) {
-    await this.findOne(id);
-    try {
-      return await this.prisma.product.update({
-        where: { id },
-        data: dto,
-        include: { category: true },
-      });
-    } catch (e: any) {
-      if (e?.code === 'P2002') {
-        throw new ConflictException('A product with that SKU already exists');
-      }
-      throw e;
-    }
-  }
-
-  async remove(id: number) {
-    await this.findOne(id);
-    const ordered = await this.prisma.orderItem.count({ where: { productId: id } });
-    if (ordered > 0) {
-      throw new ConflictException(
-        'This product appears in orders. Set its stock to 0 instead of deleting it.',
-      );
-    }
-    return this.prisma.product.delete({ where: { id } });
-  }
-}
+  it('will not delete a product that appears in orders', async () => {
+    mockPrisma.product.findUnique.mockResolvedValue({ id: 1 });
+    mockPrisma.orderItem.count.mockResolvedValue(2);
+    await expect(service.remove(1)).rejects.toThrow(ConflictException);
+  });
+});
