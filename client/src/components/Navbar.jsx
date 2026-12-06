@@ -22,32 +22,28 @@ function Navbar() {
     <header className="border-b border-stone-200 bg-white">
       <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-3">
         <Link to="/" className="mr-4 text-xl font-bold">
-          🐘 Ndovu Library
+          🔨 Hardware Store
         </Link>
 
         <NavLink to="/" end className={linkClass}>
-          Catalog
+          Products
         </NavLink>
 
-        <NavLink to="/reading-list" className={linkClass}>
-          Reading list
+        <NavLink to="/shopping-list" className={linkClass}>
+          Shopping list
           <span
             className="ml-2 rounded-full bg-emerald-700 px-2 py-0.5 text-xs text-white"
-            aria-label={`${count} ${count === 1 ? 'book' : 'books'} in your reading list`}
+            aria-label={`${count} ${count === 1 ? 'item' : 'items'} in your shopping list`}
           >
             {count}
           </span>
-        </NavLink>
-
-        <NavLink to="/book-space" className={linkClass}>
-          Book a space
         </NavLink>
 
         <div className="ml-auto flex items-center gap-2">
           {token ? (
             <>
               <span className="text-sm text-stone-600">
-                Hi, {user?.name ?? 'reader'}
+                Hi, {user?.name ?? 'customer'}
               </span>
               <button
                 onClick={handleLogout}
